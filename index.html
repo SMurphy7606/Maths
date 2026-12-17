@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Maths class</title><link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script></head><body><main id="app">Loading…</main><script>
+const app=document.getElementById('app'),id=new URLSearchParams(location.search).get('class');
+const esc=s=>String(s||'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+function video(u){if(!u)return'';const y=u.match(/(?:youtu\.be\/|v=|shorts\/|live\/)([\w-]{11})/),d=u.match(/drive\.google\.com\/file\/d\/([\w-]+)/);
+const src=y?'https://www.youtube-nocookie.com/embed/'+y[1]:d?'https://drive.google.com/file/d/'+d[1]+'/preview':'';
+return src?`<iframe src="${src}" title="Lesson video" allowfullscreen></iframe>`:`<p><a href="${esc(u)}">Watch the video</a></p>`}
+const body=x=>`<div class="notes">${esc(x.notes)}</div>${video(x.video)}`;
+let data;
+function show(){
+ const c=data.classes.find(c=>c.id===id);
+ if(!c){app.innerHTML='<h1>Choose your class</h1>'+data.classes.map(c=>`<a class="tile" href="?class=${encodeURIComponent(c.id)}">${esc(c.name)}</a>`).join('');return}
+ const [view,n]=location.hash.slice(1).split('-');
+ let h=`<h1>${esc(c.name)}</h1><nav><a href="#topics">Resources by topic</a><a href="#dates">Resources by date</a></nav>`;
+ if(view==='dates')h+='<h2>What we did each day</h2>'+([...c.diary].sort((a,b)=>b.date.localeCompare(a.date)).map(d=>`<details><summary>${new Date(d.date+'T12:00').toLocaleDateString('en-IE',{weekday:'short',day:'numeric',month:'long'})}: ${esc(d.title)}</summary>${body(d)}</details>`).join('')||'<p>No lessons added yet.</p>');
+ else if(view==='topic'&&c.topics[n]){const t=c.topics[n];h+=`<h2>${esc(t.name)}</h2>`+(t.subs.map(s=>`<details><summary>${esc(s.name)}</summary>${body(s)}<h3>Worksheets</h3>${s.sheets.map(w=>`<p><a href="${esc(w.url)}" target="_blank">${esc(w.title)}</a></p>`).join('')||'<p>No worksheets yet.</p>'}</details>`).join('')||'<p>Nothing added yet.</p>')}
+ else h+='<h2>Topics</h2>'+c.topics.map((t,i)=>`<a class="tile" href="#topic-${i}">${esc(t.name)}</a>`).join('');
+ app.innerHTML=h;
+ window.renderMathInElement&&renderMathInElement(app,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]});
+}
+fetch('data.json?'+Date.now()).then(r=>r.json()).then(d=>{data=d;show();onhashchange=show}).catch(()=>app.textContent='Could not load the class resources. Please refresh.');
+</script></body></html>
