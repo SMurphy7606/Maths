@@ -28,3 +28,8 @@ nav a{background:var(--accent);color:var(--bg);padding:8px 18px;border-radius:99
 .tile:nth-of-type(4n),details:nth-of-type(4n){background:#b9dcff}
 details a{color:#3b168f}
 details input{background:#fff;color:#231a4d}
+main{max-width:960px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px;margin-top:20px}
+.cols section{background:#3f66c4;color:#fff;border-radius:16px;padding:4px 24px 16px}
+.cols h2,.cols a{color:#fff}
+li{margin:6px 0}
