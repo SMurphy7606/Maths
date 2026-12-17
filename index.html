@@ -13,8 +13,10 @@ function show(){
  const c=data.classes.find(c=>c.id===id);
  if(!c){app.innerHTML='<h1>Choose your class</h1>'+data.classes.map(c=>`<a class="tile" href="?class=${encodeURIComponent(c.id)}">${esc(c.name)}</a>`).join('');return}
  const [view,n]=location.hash.slice(1).split('-');
- let h=`<h1>${esc(c.name)}</h1><nav><a href="#topics">Resources by topic</a><a href="#dates">Resources by date</a></nav>`;
- if(view==='dates')h+='<h2>What we did each day</h2>'+([...c.diary].sort((a,b)=>b.date.localeCompare(a.date)).map(d=>`<details><summary>${new Date(d.date+'T12:00').toLocaleDateString('en-IE',{weekday:'short',day:'numeric',month:'long'})}: ${esc(d.title)}</summary>${body(d)}</details>`).join('')||'<p>No lessons added yet.</p>');
+ let h=`<h1>${esc(c.name)}</h1>`;
+ if(view)h+=`<nav><a href="#">Back</a><a href="#topics">Resources by topic</a><a href="#dates">Resources by date</a></nav>`;
+ if(!view)h+='<a class="tile" href="#topics">Resources by topic</a><a class="tile" href="#dates">Resources by date</a><p><a href="index.html">Change class</a></p>';
+ else if(view==='dates')h+='<h2>What we did each day</h2>'+([...c.diary].sort((a,b)=>b.date.localeCompare(a.date)).map(d=>`<details><summary>${new Date(d.date+'T12:00').toLocaleDateString('en-IE',{weekday:'short',day:'numeric',month:'long'})}: ${esc(d.title)}</summary>${body(d)}</details>`).join('')||'<p>No lessons added yet.</p>');
  else if(view==='topic'&&c.topics[n]){const t=c.topics[n];h+=`<h2>${esc(t.name)}</h2>`+(t.subs.map(s=>`<details><summary>${esc(s.name)}</summary>${body(s)}<h3>Worksheets</h3>${s.sheets.map(w=>`<p><a href="${esc(w.url)}" target="_blank">${esc(w.title)}</a></p>`).join('')||'<p>No worksheets yet.</p>'}</details>`).join('')||'<p>Nothing added yet.</p>')}
  else h+='<h2>Topics</h2>'+c.topics.map((t,i)=>`<a class="tile" href="#topic-${i}">${esc(t.name)}</a>`).join('');
  app.innerHTML=h;
