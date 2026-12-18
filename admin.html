@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Teacher editor</title><link rel="stylesheet" href="style.css"></head><body><main>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Teacher editor</title><script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script><link rel="stylesheet" href="style.css"></head><body><main>
 <h1>Teacher editor</h1>
 <details id="setup"><summary>GitHub connection (first time only)</summary>
 <label>GitHub username<input id="owner"></label><label>Repository name<input id="repo"></label><label>Access token<input id="token" type="password"></label></details>
@@ -7,7 +7,7 @@
 <div id="tf"><label>Topic<input id="topic" list="topL"></label><datalist id="topL"></datalist><label id="subw">Subtopic (lesson name)<input id="sub" list="subL"></label><datalist id="subL"></datalist></div>
 <div id="alsow"><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="also" style="width:auto;margin:0"> Also add this to Resources by date</label><div id="alsof" hidden><label>Date of the class<input id="adate" type="date"></label><label>What we covered (leave blank to use the lesson name)<input id="atitle"></label></div></div>
 <div id="df" hidden><label>Date<input id="date" type="date"></label><label>What we covered<input id="title"></label></div>
-<div id="datef" hidden><label>Topic tag (e.g. the Circle)<input id="tag"></label><label>Board notes: photos or a PDF (optional, choose several)<input id="pfile" type="file" accept="image/*,.pdf" multiple></label><label>Video caption (optional)<input id="vcap"></label><label>Today's homework (optional)<textarea id="hw" rows="3"></textarea></label></div>
+<div id="datef" hidden><label>Topic tag (e.g. the Circle)<input id="tag"></label><label>Board notes: photos or a PDF (optional, choose several)<input id="pfile" type="file" accept="image/*,.pdf" multiple></label><label>Only post these PDF pages (e.g. 3 or 3-5 or 1,4-6; leave blank for all pages)<input id="prange" placeholder="3-5"></label><label>Video caption (optional)<input id="vcap"></label><label>Today's homework (optional)<textarea id="hw" rows="3"></textarea></label></div>
 <div id="textw"><label>Notes (put maths between $ signs, e.g. $x^2$)<textarea id="notes" rows="8"></textarea></label>
 <label>Video link (YouTube or Google Drive)<input id="video"></label></div>
 <div id="lf" hidden><label>Heading<input id="heading" list="headL"></label><datalist id="headL"><option>Revision Summaries</option><option>Higher Level Revision Sheets</option><option>Ordinary Level Revision Sheets</option><option>Real Life Applications</option></datalist><label>Web link (only if not uploading a PDF)<input id="url"></label><label>Worked solutions PDF (optional)<input id="sfile" type="file" accept=".pdf"></label></div>
@@ -29,7 +29,9 @@ const entry=()=>v('type')==='day'?C()?.diary.find(d=>d.date===v('date')):T()?.su
 function lists(){options('clsL',data.classes.map(c=>c.name));options('topL',C()?.topics.map(t=>t.name)||[]);options('subL',T()?.subs.map(s=>s.name)||[])}
 for(const i of['cls','type','topic','sub','date'])$(i).onchange=()=>{const k=v('type'),day=k==='day';$('df').hidden=!day;$('tf').hidden=$('wf').hidden=day;$('subw').hidden=k!=='topic';$('alsow').hidden=k!=='topic';vis();$('textw').hidden=k==='link';$('lf').hidden=k!=='link';lists();const e=entry();$('notes').value=e?.notes||'';$('video').value=e?.video||'';$('title').value=e?.title||'';if(day){$('tag').value=e?.tag||'';$('vcap').value=e?.vcaption||'';$('hw').value=e?.homework||''}};
 const vis=()=>{$('datef').hidden=!(v('type')==='day'||(v('type')==='topic'&&$('also').checked))};
-async function uploadMany(i){const out=[];for(const f of $(i).files){const p='files/'+Date.now()+'-'+out.length+'-'+f.name.replace(/[^\w.-]/g,'_');await put(p,await b64(f));out.push(p)}return out}
+function parseRange(str,n){const out=[];for(const part of str.split(',')){const m=part.trim().match(/^(\d+)(?:\s*-\s*(\d+))?$/);if(!m)throw Error('Page range "'+str+'" is not valid. Use something like 3-5.');const a=+m[1],b=+(m[2]||m[1]);if(a<1||b<a||b>n)throw Error('That PDF has '+n+' pages, so the range "'+part.trim()+'" does not fit.');for(let k=a;k<=b;k++)out.push(k-1)}return out}
+async function cutPdf(f,range){if(!window.PDFLib)throw Error('Could not load the PDF tool. Check your connection and refresh, or leave the page range blank.');const src=await PDFLib.PDFDocument.load(await f.arrayBuffer(),{ignoreEncryption:true});const out=await PDFLib.PDFDocument.create();for(const p of await out.copyPages(src,parseRange(range,src.getPageCount())))out.addPage(p);return new Blob([await out.save()],{type:'application/pdf'})}
+async function uploadMany(i){const out=[];for(const f of $(i).files){let blob=f;if(v('prange')&&/\.pdf$/i.test(f.name)){$('msg').textContent='Cutting out the pages…';blob=await cutPdf(f,v('prange'))}const p='files/'+Date.now()+'-'+out.length+'-'+f.name.replace(/[^\w.-]/g,'_');$('msg').textContent='Uploading…';await put(p,await b64(blob));out.push(p)}return out}
 async function load(){if(!v('token')){$('setup').open=true;return}try{await latest();lists()}catch(e){$('msg').textContent=e.message}}
 async function upload(i){const f=$(i).files[0];if(!f)return'';const p='files/'+Date.now()+'-'+f.name.replace(/[^\w.-]/g,'_');await put(p,await b64(f));return p}
 async function saveLink(remove){
@@ -68,7 +70,7 @@ async function save(remove){
    e.notes=v('notes');e.video=v('video');if(day){e.title=v('title');e.tag=v('tag');e.vcaption=v('vcap');e.homework=v('hw');if(photos.length)e.photos=[...(e.photos||[]),...photos]}if(sheet)e.sheets.push(sheet)}
   if(both){let d=c.diary.find(x=>x.date===v('adate'));if(!d){d={date:v('adate')};c.diary.push(d)}d.title=v('atitle')||v('sub');d.notes=v('notes');d.video=v('video');d.tag=v('tag')||v('topic');d.vcaption=v('vcap');d.homework=v('hw');if(photos.length)d.photos=[...(d.photos||[]),...photos]}
   await put('data.json',await b64(new Blob([JSON.stringify(data,null,1)])),sha);
-  $('msg').textContent='Saved. The website updates in a minute or two. Class link: index.html?class='+c.id;$('wfile').value=$('wt').value=$('pfile').value='';lists();$('msg').textContent+=both?' Added to the topic and to the date list.':'';
+  $('msg').textContent='Saved. The website updates in a minute or two. Class link: index.html?class='+c.id;$('wfile').value=$('wt').value=$('pfile').value=$('prange').value='';lists();$('msg').textContent+=both?' Added to the topic and to the date list.':'';
  }catch(err){$('msg').textContent=err.message}
  $('save').disabled=false;
 }
