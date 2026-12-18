@@ -57,3 +57,5 @@ details.day .btn{display:inline-block;background:#6a2fe0;color:#fff;border-radiu
 .timeline h2.month{margin:28px 0 4px;font-size:1.1rem}
 .timeline details.day{position:relative}
 .timeline details.day::before{content:'';position:absolute;left:-34px;top:24px;width:14px;height:14px;border-radius:50%;background:#fffdf5;border:3px solid #d6246e}
+
+iframe.pdf{width:100%;height:600px;aspect-ratio:auto;margin-top:12px}

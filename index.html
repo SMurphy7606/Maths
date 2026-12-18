@@ -9,10 +9,10 @@ const src=y?'https://www.youtube-nocookie.com/embed/'+y[1]:d?'https://drive.goog
 return src?`<iframe src="${src}" title="Lesson video" allowfullscreen></iframe>`:`<p><a href="${esc(u)}">Watch the video</a></p>`}
 const fmt=d=>new Date(d+'T12:00').toLocaleDateString('en-IE',{weekday:'short',day:'numeric',month:'short'});
 const isNew=d=>{const a=(Date.now()-new Date(d+'T12:00'))/864e5;return a>=-1&&a<=7};
-function dayCard(d){const ph=d.photos||[],yt=/youtu/.test(d.video||'');
+function dayCard(d){const ph=d.photos||[],pdfs=ph.filter(p=>/\.pdf$/i.test(p)),imgs=ph.filter(p=>!/\.pdf$/i.test(p)),yt=/youtu/.test(d.video||'');
  return `<details class="day"><summary><span class="dd">${fmt(d.date)}</span><span class="dt"><b>${esc(d.title||'Class notes')}</b>${d.tag?`<span class="pill">${esc(d.tag)}</span>`:''}</span>${isNew(d.date)?'<span class="new">new</span>':''}</summary>
 <h3>What we did in class</h3><div class="notes">${esc(d.notes)||'Notes coming soon.'}</div>
-${ph.length?`<h3>From the board</h3><div class="photos">${ph.map((p,i)=>`<figure><a href="${esc(p)}" target="_blank"><img src="${esc(p)}" alt="Board photo ${i+1}"></a><figcaption>Photo ${i+1} of ${ph.length}</figcaption></figure>`).join('')}</div>`:''}
+${ph.length?`<h3>From the board</h3>${imgs.length?`<div class="photos">${imgs.map((p,i)=>`<figure><a href="${esc(p)}" target="_blank"><img src="${esc(p)}" alt="Board photo ${i+1}"></a><figcaption>Photo ${i+1} of ${imgs.length}</figcaption></figure>`).join('')}</div>`:''}${pdfs.map((p,i)=>`<iframe class="pdf" src="${esc(p)}" title="Notes PDF ${i+1}"></iframe><p><a class="btn" href="${esc(p)}" target="_blank">Open notes (PDF${pdfs.length>1?' '+(i+1):''})</a></p>`).join('')}`:''}
 ${d.video?`<h3>Video help</h3>${video(d.video)}${d.vcaption?`<p>${esc(d.vcaption)}</p>`:''}<a class="btn" href="${esc(d.video)}" target="_blank">${yt?'Open on YouTube':'Open video'}</a>`:''}
 ${d.homework?`<h3>Today's homework</h3><div class="notes hw">${esc(d.homework)}</div>`:''}</details>`}
 const body=x=>`<div class="notes">${esc(x.notes)}</div>${video(x.video)}`;
