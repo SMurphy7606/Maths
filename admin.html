@@ -7,6 +7,7 @@
 <div id="tf"><label>Topic<input id="topic" list="topL"></label><datalist id="topL"></datalist><label id="subw">Subtopic (lesson name)<input id="sub" list="subL"></label><datalist id="subL"></datalist></div>
 <div id="alsow"><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="also" style="width:auto;margin:0"> Also add this to Resources by date</label><div id="alsof" hidden><label>Date of the class<input id="adate" type="date"></label><label>What we covered (leave blank to use the lesson name)<input id="atitle"></label></div></div>
 <div id="df" hidden><label>Date<input id="date" type="date"></label><label>What we covered<input id="title"></label></div>
+<div id="datef" hidden><label>Topic tag (e.g. the Circle)<input id="tag"></label><label>Photos of the board (optional, choose several)<input id="pfile" type="file" accept="image/*" multiple></label><label>Video caption (optional)<input id="vcap"></label><label>Today's homework (optional)<textarea id="hw" rows="3"></textarea></label></div>
 <div id="textw"><label>Notes (put maths between $ signs, e.g. $x^2$)<textarea id="notes" rows="8"></textarea></label>
 <label>Video link (YouTube or Google Drive)<input id="video"></label></div>
 <div id="lf" hidden><label>Heading<input id="heading" list="headL"></label><datalist id="headL"><option>Revision Summaries</option><option>Higher Level Revision Sheets</option><option>Ordinary Level Revision Sheets</option><option>Real Life Applications</option></datalist><label>Web link (only if not uploading a PDF)<input id="url"></label><label>Worked solutions PDF (optional)<input id="sfile" type="file" accept=".pdf"></label></div>
@@ -26,7 +27,9 @@ const C=()=>data.classes.find(c=>same(c.name,v('cls')));
 const T=()=>C()?.topics.find(t=>same(t.name,v('topic')));
 const entry=()=>v('type')==='day'?C()?.diary.find(d=>d.date===v('date')):T()?.subs.find(s=>same(s.name,v('sub')));
 function lists(){options('clsL',data.classes.map(c=>c.name));options('topL',C()?.topics.map(t=>t.name)||[]);options('subL',T()?.subs.map(s=>s.name)||[])}
-for(const i of['cls','type','topic','sub','date'])$(i).onchange=()=>{const k=v('type'),day=k==='day';$('df').hidden=!day;$('tf').hidden=$('wf').hidden=day;$('subw').hidden=k!=='topic';$('alsow').hidden=k!=='topic';$('textw').hidden=k==='link';$('lf').hidden=k!=='link';lists();const e=entry();$('notes').value=e?.notes||'';$('video').value=e?.video||'';$('title').value=e?.title||''};
+for(const i of['cls','type','topic','sub','date'])$(i).onchange=()=>{const k=v('type'),day=k==='day';$('df').hidden=!day;$('tf').hidden=$('wf').hidden=day;$('subw').hidden=k!=='topic';$('alsow').hidden=k!=='topic';vis();$('textw').hidden=k==='link';$('lf').hidden=k!=='link';lists();const e=entry();$('notes').value=e?.notes||'';$('video').value=e?.video||'';$('title').value=e?.title||'';if(day){$('tag').value=e?.tag||'';$('vcap').value=e?.vcaption||'';$('hw').value=e?.homework||''}};
+const vis=()=>{$('datef').hidden=!(v('type')==='day'||(v('type')==='topic'&&$('also').checked))};
+async function uploadMany(i){const out=[];for(const f of $(i).files){const p='files/'+Date.now()+'-'+out.length+'-'+f.name.replace(/[^\w.-]/g,'_');await put(p,await b64(f));out.push(p)}return out}
 async function load(){if(!v('token')){$('setup').open=true;return}try{await latest();lists()}catch(e){$('msg').textContent=e.message}}
 async function upload(i){const f=$(i).files[0];if(!f)return'';const p='files/'+Date.now()+'-'+f.name.replace(/[^\w.-]/g,'_');await put(p,await b64(f));return p}
 async function saveLink(remove){
@@ -54,6 +57,7 @@ async function save(remove){
  try{
   let sheet;const file=$('wfile').files[0];
   if(!remove&&!day&&file){const path='files/'+Date.now()+'-'+file.name.replace(/[^\w.-]/g,'_');await put(path,await b64(file));sheet={title:v('wt')||file.name,url:path}}
+  const photos=(!remove&&(day||both))?await uploadMany('pfile'):[];
   const sha=await latest();
   let c=C();if(!c){if(remove)throw Error('Nothing to delete.');c={id:v('cls').toLowerCase().replace(/\W+/g,'-'),name:v('cls'),topics:[],diary:[]};data.classes.push(c)}
   let list=c.diary;
@@ -61,12 +65,12 @@ async function save(remove){
   let e=entry();
   if(remove){if(!e)throw Error('Nothing to delete.');list.splice(list.indexOf(e),1)}
   else{if(!e){e=day?{date:v('date')}:{name:v('sub'),sheets:[]};list.push(e)}
-   e.notes=v('notes');e.video=v('video');if(day)e.title=v('title');if(sheet)e.sheets.push(sheet)}
-  if(both){let d=c.diary.find(x=>x.date===v('adate'));if(!d){d={date:v('adate')};c.diary.push(d)}d.title=v('atitle')||v('sub');d.notes=v('notes');d.video=v('video')}
+   e.notes=v('notes');e.video=v('video');if(day){e.title=v('title');e.tag=v('tag');e.vcaption=v('vcap');e.homework=v('hw');if(photos.length)e.photos=[...(e.photos||[]),...photos]}if(sheet)e.sheets.push(sheet)}
+  if(both){let d=c.diary.find(x=>x.date===v('adate'));if(!d){d={date:v('adate')};c.diary.push(d)}d.title=v('atitle')||v('sub');d.notes=v('notes');d.video=v('video');d.tag=v('tag')||v('topic');d.vcaption=v('vcap');d.homework=v('hw');if(photos.length)d.photos=[...(d.photos||[]),...photos]}
   await put('data.json',await b64(new Blob([JSON.stringify(data,null,1)])),sha);
-  $('msg').textContent='Saved. The website updates in a minute or two. Class link: index.html?class='+c.id;$('wfile').value=$('wt').value='';lists();$('msg').textContent+=both?' Added to the topic and to the date list.':'';
+  $('msg').textContent='Saved. The website updates in a minute or two. Class link: index.html?class='+c.id;$('wfile').value=$('wt').value=$('pfile').value='';lists();$('msg').textContent+=both?' Added to the topic and to the date list.':'';
  }catch(err){$('msg').textContent=err.message}
  $('save').disabled=false;
 }
-$('also').onchange=()=>$('alsof').hidden=!$('also').checked;$('save').onclick=()=>save(false);$('del').onclick=()=>save(true);load();
+$('also').onchange=()=>{$('alsof').hidden=!$('also').checked;vis()};$('save').onclick=()=>save(false);$('del').onclick=()=>save(true);load();
 </script></body></html>
