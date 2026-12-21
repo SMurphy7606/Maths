@@ -12,7 +12,8 @@
 <label>Video link (YouTube or Google Drive)<input id="video"></label></div>
 <div id="lf" hidden><label>Heading<input id="heading" list="headL"></label><datalist id="headL"><option>Revision Summaries</option><option>Higher Level Revision Sheets</option><option>Ordinary Level Revision Sheets</option><option>Real Life Applications</option></datalist><label>Web link (only if not uploading a PDF)<input id="url"></label><label>Worked solutions PDF (optional)<input id="sfile" type="file" accept=".pdf"></label></div>
 <div id="wf"><label>Title<input id="wt"></label><label>Upload PDF<input id="wfile" type="file" accept=".pdf"></label></div>
-<button id="save">Save to website</button><button id="del">Delete this entry</button><p id="msg" role="status"></p>
+<button id="save">Save to website</button><button id="del">Delete this entry</button>
+<details><summary>New school year: clear old dates</summary><p>Removes every entry under Resources by date for the class chosen above, and deletes the photos and PDFs they used. Topics, lessons and worksheets are not touched.</p><button id="clear">Clear all dates for this class</button></details><p id="msg" role="status"></p>
 </main><script>
 const $=i=>document.getElementById(i),v=i=>$(i).value.trim();
 let data={classes:[]};
@@ -74,5 +75,23 @@ async function save(remove){
  }catch(err){$('msg').textContent=err.message}
  $('save').disabled=false;
 }
+async function clearDates(){
+ if(!v('cls'))return $('msg').textContent='Choose the class at the top first.';
+ $('clear').disabled=true;
+ try{
+  await latest();const c=C();if(!c)throw Error('That class was not found.');
+  const n=c.diary.length;if(!n)throw Error('This class has no dates to clear.');
+  if(prompt('This deletes all '+n+' dates for '+c.name+' and their photos and PDFs. Topics and worksheets stay. This cannot be undone. Type DELETE to continue.')!=='DELETE'){$('msg').textContent='Cancelled. Nothing was deleted.';return}
+  const sha=await latest();const c2=C();
+  const keep=new Set();for(const cl of data.classes)for(const t of cl.topics){for(const l of t.links||[]){keep.add(l.url);keep.add(l.sol)}for(const s of t.subs)for(const w of s.sheets)keep.add(w.url)}
+  const files=c2.diary.flatMap(d=>d.photos||[]).filter(p=>p&&!keep.has(p));
+  c2.diary=[];
+  await put('data.json',await b64(new Blob([JSON.stringify(data,null,1)])),sha);
+  let done=0;
+  for(const p of files){$('msg').textContent='Dates cleared. Removing files… '+done+' of '+files.length;try{const f=await gh(p);await gh(p,{method:'DELETE',body:JSON.stringify({message:'Remove '+p,sha:f.sha})});done++}catch(e){}}
+  $('msg').textContent='Cleared '+n+' dates and removed '+done+' of '+files.length+' files.'+(done<files.length?' Some files could not be removed. Delete them from the files folder on GitHub.':'');lists();
+ }catch(e){$('msg').textContent=e.message}finally{$('clear').disabled=false}
+}
+$('clear').onclick=clearDates;
 $('also').onchange=()=>{$('alsof').hidden=!$('also').checked;vis()};$('save').onclick=()=>save(false);$('del').onclick=()=>save(true);load();
 </script></body></html>
