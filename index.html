@@ -6,36 +6,42 @@ const app=document.getElementById('app'),id=new URLSearchParams(location.search)
 const esc=s=>String(s||'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 function video(u){if(!u)return'';const y=u.match(/(?:youtu\.be\/|v=|shorts\/|live\/)([\w-]{11})/),d=u.match(/drive\.google\.com\/file\/d\/([\w-]+)/);
 const src=y?'https://www.youtube-nocookie.com/embed/'+y[1]:d?'https://drive.google.com/file/d/'+d[1]+'/preview':'';
-return src?`<iframe src="${src}" title="Lesson video" allowfullscreen></iframe>`:`<p><a href="${esc(u)}">Watch the video</a></p>`}
+return src?`<iframe src="${src}" title="Lesson video" loading="lazy" allowfullscreen></iframe>`:`<p><a href="${esc(u)}" target="_blank">Watch the video</a></p>`}
+const isPdf=p=>/\.pdf$/i.test(p);
+const filesOf=x=>[...(Array.isArray(x.notes)?x.notes:[]),...(x.photos||[])];
+const textOf=x=>x.text||(typeof x.notes==='string'?x.notes:'');
+function notesHtml(x){const f=filesOf(x),imgs=f.filter(p=>!isPdf(p)),pdfs=f.filter(isPdf),tx=textOf(x);
+ return (tx?`<div class="notes">${esc(tx)}</div>`:'')
+ +(imgs.length?`<div class="photos">${imgs.map((p,i)=>`<figure><a href="${esc(p)}" target="_blank"><img src="${esc(p)}" alt="Notes photo ${i+1}"></a><figcaption>Photo ${i+1} of ${imgs.length}</figcaption></figure>`).join('')}</div>`:'')
+ +pdfs.map((p,i)=>`<iframe class="pdf" src="${esc(p)}" title="Notes PDF ${i+1}" loading="lazy"></iframe><p><a class="btn" href="${esc(p)}" target="_blank">Open notes (PDF${pdfs.length>1?' '+(i+1):''})</a></p>`).join('')}
 const fmt=d=>new Date(d+'T12:00').toLocaleDateString('en-IE',{weekday:'short',day:'numeric',month:'short'});
+const fmtS=d=>new Date(d+'T12:00').toLocaleDateString('en-IE',{day:'numeric',month:'short'});
 const isNew=d=>{const a=(Date.now()-new Date(d+'T12:00'))/864e5;return a>=-1&&a<=7};
-function boardHtml(ph){ph=ph||[];const pdfs=ph.filter(p=>/\.pdf$/i.test(p)),imgs=ph.filter(p=>!/\.pdf$/i.test(p));return ph.length?`<h3>From the board</h3>${imgs.length?`<div class="photos">${imgs.map((p,i)=>`<figure><a href="${esc(p)}" target="_blank"><img src="${esc(p)}" alt="Board photo ${i+1}"></a><figcaption>Photo ${i+1} of ${imgs.length}</figcaption></figure>`).join('')}</div>`:''}${pdfs.map((p,i)=>`<iframe class="pdf" src="${esc(p)}" title="Notes PDF ${i+1}"></iframe><p><a class="btn" href="${esc(p)}" target="_blank">Open notes (PDF${pdfs.length>1?' '+(i+1):''})</a></p>`).join('')}`:''}
-function dayCard(d){const ph=d.photos||[],yt=/youtu/.test(d.video||'');
- return `<details class="day"><summary><span class="dd">${fmt(d.date)}</span><span class="dt"><b>${esc(d.title||'Class notes')}</b>${d.tag?`<span class="pill">${esc(d.tag)}</span>`:''}</span>${isNew(d.date)?'<span class="new">new</span>':''}</summary>
-<h3>What we did in class</h3><div class="notes">${esc(d.notes)||'Notes coming soon.'}</div>
-${boardHtml(ph)}
-${d.video?`<h3>Video help</h3>${video(d.video)}${d.vcaption?`<p>${esc(d.vcaption)}</p>`:''}<a class="btn" href="${esc(d.video)}" target="_blank">${yt?'Open on YouTube':'Open video'}</a>`:''}
+function dayCard(d){const yt=/youtu/.test(d.video||'');
+ return `<details class="day"><summary><span class="dd">${fmt(d.date)}</span><span class="dt"><b>${esc(d.title||'Class notes')}</b>${d.topic||d.tag?`<span class="pill">${esc(d.topic||d.tag)}</span>`:''}</span>${isNew(d.date)?'<span class="new">new</span>':''}</summary>
+${d.video?`<h3>Lesson video</h3>${video(d.video)}${d.vcaption?`<p>${esc(d.vcaption)}</p>`:''}<a class="btn" href="${esc(d.video)}" target="_blank">${yt?'Open on YouTube':'Open video'}</a>`:''}
+<h3>Lesson notes</h3>${notesHtml(d)||'<p>Notes coming soon.</p>'}
 ${d.homework?`<h3>Today's homework</h3><div class="notes hw">${esc(d.homework)}</div>`:''}</details>`}
-const body=x=>`<div class="notes">${esc(x.notes)}</div>${video(x.video)}`;
+const box=(k,title,inner)=>`<section class="box ${k}"><h2>${title}</h2>${inner||'<p>Nothing added yet.</p>'}</section>`;
+function topicPage(t){
+ const ls=[...t.subs].sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999'));
+ const label=s=>`${esc(s.name)}${s.date?` <small>${fmtS(s.date)}</small>`:''}`;
+ const vids=ls.filter(s=>s.video).map(s=>`<details><summary>${label(s)}</summary>${video(s.video)}</details>`).join('');
+ const notes=ls.filter(s=>filesOf(s).length||textOf(s)).map(s=>`<details><summary>${label(s)}</summary>${notesHtml(s)}</details>`).join('');
+ const ws=[...(t.worksheets||[]),...(t.links||[]).map(l=>({title:l.title,url:l.url})),...t.subs.flatMap(s=>(s.sheets||[]).map(w=>({title:w.title,url:w.url,sub:s.name})))];
+ const wl=ws.length?`<ul>${ws.map(w=>`<li><a href="${esc(w.url)}" target="_blank">${esc(w.title)}</a>${w.sub?` <small>(${esc(w.sub)})</small>`:''}</li>`).join('')}</ul>`:'';
+ return `<div class="boxes">${box('v','Lesson videos',vids)}${box('n','Lesson notes',notes)}${box('w','Worksheets',wl)}</div>`}
 let data;
 function show(){
  const c=data.classes.find(c=>c.id===id);
  if(!c){app.innerHTML='<h1>Choose your class</h1>'+data.classes.map(c=>`<a class="tile" href="?class=${encodeURIComponent(c.id)}">${esc(c.name)}</a>`).join('');return}
- const [view,n,i]=location.hash.slice(1).split('-'),t=c.topics[n],s=view==='lesson'&&t?.subs[i];
- const link=w=>`<a href="${esc(w.url)}" target="_blank">${esc(w.title)}</a>`;
- const item=w=>`<li>${link(w)}${w.sol?`<ul><li><a href="${esc(w.sol)}" target="_blank">Worked solutions</a></li></ul>`:''}</li>`;
- let h=`<h1>${esc(s?s.name:view==='topic'&&t?t.name:c.name)}</h1>`;
- if(view)h+=`<nav><a href="${s?'#topic-'+n:view==='topic'?'#topics':'#'}">Back</a></nav>`;
+ const [view,n]=location.hash.slice(1).split('-'),t=c.topics[n];
+ let h=`<h1>${esc(view==='topic'&&t?t.name:c.name)}</h1>`;
+ if(view)h+=`<nav><a href="${view==='topic'?'#topics':'#'}">Back</a></nav>`;
  if(!view)h+='<a class="tile" href="#topics">Resources by topic</a><a class="tile" href="#dates">Resources by date</a><p><a href="index.html">Change class</a></p>';
  else if(view==='dates'){let last='';const days=[...c.diary].sort((a,b)=>b.date.localeCompare(a.date)).map(d=>{const mo=new Date(d.date+'T12:00').toLocaleDateString('en-IE',{month:'long',year:'numeric'});const head=mo!==last?`<h2 class="month">${mo}</h2>`:'';last=mo;return head+dayCard(d)}).join('');h+='<h2>What we did each day</h2>'+(days?`<div class="timeline">${days}</div>`:'<p>No lessons added yet.</p>')}
- else if(s)h+=body(s)+boardHtml(s.photos)+'<h2>Worksheets</h2><ul>'+(s.sheets.map(item).join('')||'<li>No worksheets yet.</li>')+'</ul>';
- else if(view==='topic'&&t){
-  const groups={};
-  for(const w of t.links||[])(groups[w.heading]??=[]).push(w);
-  const ws=t.subs.flatMap(x=>x.sheets);
-  if(ws.length)(groups['Worksheets']??=[]).push(...ws);
-  h+=`<div class="cols"><section><h2>Lessons and videos</h2><ul>${t.subs.map((x,k)=>`<li><a href="#lesson-${n}-${k}">Lesson ${k+1}: ${esc(x.name)}</a></li>`).join('')||'<li>Coming soon.</li>'}</ul></section><section>${Object.entries(groups).map(([g,l])=>`<h2>${esc(g)}</h2><ul>${l.map(item).join('')}</ul>`).join('')||'<h2>Revision material</h2><p>Coming soon.</p>'}</section></div>`}
- else h+='<h2>Topics</h2>'+c.topics.map((t,i)=>`<a class="tile" href="#topic-${i}">${esc(t.name)}</a>`).join('');
+ else if(view==='topic'&&t)h+=topicPage(t);
+ else h+='<h2>Topics</h2>'+(c.topics.map((t,i)=>`<a class="tile" href="#topic-${i}">${esc(t.name)}</a>`).join('')||'<p>No topics added yet.</p>');
  app.innerHTML=h;
  window.renderMathInElement&&renderMathInElement(app,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]});
 }
