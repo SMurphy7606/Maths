@@ -22,15 +22,15 @@ function dayCard(d){const yt=/youtu/.test(d.video||'');
 ${d.video?`<h3>Lesson video</h3>${video(d.video)}${d.vcaption?`<p>${esc(d.vcaption)}</p>`:''}<a class="btn" href="${esc(d.video)}" target="_blank">${yt?'Open on YouTube':'Open video'}</a>`:''}
 <h3>Lesson notes</h3>${notesHtml(d)||'<p>Notes coming soon.</p>'}
 ${d.homework?`<h3>Today's homework</h3><div class="notes hw">${esc(d.homework)}</div>`:''}</details>`}
-const box=(k,title,inner)=>`<section class="box ${k}"><h2>${title}</h2>${inner||'<p>Nothing added yet.</p>'}</section>`;
+const same=(a,b)=>String(a||'').toLowerCase()===String(b||'').toLowerCase();
 function topicPage(t){
  const ls=[...t.subs].sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999'));
- const label=s=>`${esc(s.name)}${s.date?` <small>${fmtS(s.date)}</small>`:''}`;
- const vids=ls.filter(s=>s.video).map(s=>`<details><summary>${label(s)}</summary>${video(s.video)}</details>`).join('');
- const notes=ls.filter(s=>filesOf(s).length||textOf(s)).map(s=>`<details><summary>${label(s)}</summary>${notesHtml(s)}</details>`).join('');
- const ws=[...(t.worksheets||[]),...(t.links||[]).map(l=>({title:l.title,url:l.url})),...t.subs.flatMap(s=>(s.sheets||[]).map(w=>({title:w.title,url:w.url,sub:s.name})))];
- const wl=ws.length?`<ul>${ws.map(w=>`<li><a href="${esc(w.url)}" target="_blank">${esc(w.title)}</a>${w.sub?` <small>(${esc(w.sub)})</small>`:''}</li>`).join('')}</ul>`:'';
- return `<div class="boxes">${box('v','Lesson videos',vids)}${box('n','Lesson notes',notes)}${box('w','Worksheets',wl)}</div>`}
+ const all=[...(t.worksheets||[]),...(t.links||[]).map(l=>({title:l.title,url:l.url})),...t.subs.flatMap(s=>(s.sheets||[]).map(w=>({title:w.title,url:w.url,sub:s.name})))];
+ const cards=ls.map(s=>`<details class="day sub"><summary><span class="dt"><b>${esc(s.name)}</b></span>${s.date?`<span class="sd">${fmtS(s.date)}</span>`:''}</summary>
+<h3>Lesson notes</h3>${notesHtml(s)||'<p>Notes coming soon.</p>'}
+<h3>Lesson video</h3>${video(s.video)||'<p>Video coming soon.</p>'}</details>`).join('');
+ const wl=all.length?`<ul>${all.map(w=>`<li><a href="${esc(w.url)}" target="_blank">${esc(w.title)}</a>${w.sub?` <small>(${esc(w.sub)})</small>`:''}</li>`).join('')}</ul>`:'<p>Nothing added yet.</p>';
+ return `<div class="split"><div class="lessons">${cards||'<p>No lessons added yet.</p>'}</div><aside class="wbox"><h2>Worksheets</h2>${wl}</aside></div>`}
 let data;
 function show(){
  const c=data.classes.find(c=>c.id===id);
