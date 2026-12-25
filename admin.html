@@ -5,16 +5,17 @@
 
 <section class="panel"><h2>Add a lesson</h2>
 <p>One save adds the lesson to its topic page and to Resources by date.</p>
+<div id="editbar" class="notice" hidden><b id="edittxt"></b> <button id="canceledit" class="small">Cancel</button></div>
 <label>Class (type a new name to create one)<input id="cls" list="clsL"></label>
 <label>Topic<input id="topic" list="topL"></label>
 <label>Subtopic<input id="sub" list="subL"></label>
 <label>Date<input id="date" type="date"></label>
 <label>Lesson video link (YouTube or Google Drive)<input id="video"></label>
+<div id="attached"></div>
 <label>Lesson notes (PDF or photos)<input id="nfile" type="file" accept=".pdf,image/*" multiple></label>
 <details><summary>Only want some pages of the PDF?</summary><label>Pages (for example 3 or 3-5 or 1,4-6)<input id="prange"></label></details>
 <button id="save">Save lesson</button>
 <p id="msg" role="status"></p>
-<details><summary>Delete this lesson</summary><p>Removes the lesson named above (class, topic and subtopic) from the topic page and from Resources by date.</p><button id="del" class="small">Delete this lesson</button></details>
 <details><summary>New school year: clear old dates</summary><p>Removes every entry under Resources by date for the class chosen above and the files only they used. Topic pages and worksheets are not touched.</p><button id="clear" class="small">Clear all dates for this class</button></details>
 </section>
 
@@ -26,13 +27,18 @@
 <label>Worksheet PDF<input id="wfile" type="file" accept=".pdf"></label>
 <button id="wsave">Add worksheet</button>
 <p id="wmsg" role="status"></p>
-<details><summary>Remove a worksheet</summary><p>Removes the worksheet with the class, topic and title entered above.</p><button id="wdel" class="small">Remove this worksheet</button></details>
+</section>
+
+<section class="panel"><h2>What's on the site</h2>
+<label>Class<select id="vcls"></select></label>
+<div id="lessons"></div>
+<p id="lmsg" role="status"></p>
 </section>
 
 <datalist id="clsL"></datalist><datalist id="topL"></datalist><datalist id="subL"></datalist><datalist id="wtopL"></datalist><datalist id="wsubL"></datalist>
 </main><script>
 const $=i=>document.getElementById(i),v=i=>$(i).value.trim();
-let data={classes:[]};
+let data={classes:[]},editKey=null;
 for(const k of['owner','repo','token']){$(k).value=localStorage.getItem(k)||'';$(k).onchange=()=>{localStorage.setItem(k,v(k));load()}}
 const same=(a,b)=>String(a||'').toLowerCase()===String(b||'').toLowerCase();
 async function gh(path,opt={}){const r=await fetch(`https://api.github.com/repos/${v('owner')}/${v('repo')}/contents/${path}`,{...opt,cache:'no-store',headers:{Authorization:'Bearer '+v('token')}});if(!r.ok)throw Error('GitHub said '+r.status+'. Check your username, repository and token.');return r.json()}
@@ -42,6 +48,9 @@ const put=(path,content,sha)=>gh(path,{method:'PUT',body:JSON.stringify({message
 const saveData=async sha=>put('data.json',await b64(new Blob([JSON.stringify(data,null,1)])),sha);
 const find=(arr,name,key='name')=>(arr||[]).find(x=>same(x[key],name));
 const clsOf=n=>find(data.classes,n);
+const noteFiles=x=>[...(Array.isArray(x.notes)?x.notes:[]),...(x.photos||[])];
+const fname=p=>p.split('/').pop().replace(/^\d+-\d+-/,'');
+const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
 const opts=(id,list)=>$(id).replaceChildren(...[...new Set(list)].map(x=>new Option(x)));
 function lists(){
  const c=clsOf(v('cls')),t=c&&find(c.topics,v('topic')),wc=clsOf(v('wcls')),wt=wc&&find(wc.topics,v('wtopic'));
@@ -50,52 +59,126 @@ function lists(){
  opts('wtopL',wc?wc.topics.map(t=>t.name):[]);opts('wsubL',wt?wt.subs.map(s=>s.name):[]);
 }
 for(const i of['cls','topic','wcls','wtopic'])$(i).addEventListener('input',lists);
-$('sub').addEventListener('change',()=>{const c=clsOf(v('cls')),t=c&&find(c.topics,v('topic')),s=t&&find(t.subs,v('sub'));if(s){if(s.date)$('date').value=s.date;$('video').value=s.video||''}});
-$('date').value=new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+$('sub').addEventListener('change',()=>{if(editKey)return;const c=clsOf(v('cls')),t=c&&find(c.topics,v('topic')),s=t&&find(t.subs,v('sub'));if(s){if(s.date)$('date').value=s.date;$('video').value=s.video||''}});
+$('date').value=today();
 
 function parseRange(str,n){const out=[];for(const part of str.split(',')){const m=part.trim().match(/^(\d+)(?:\s*-\s*(\d+))?$/);if(!m)throw Error('Page range "'+str+'" is not valid. Use something like 3-5.');const a=+m[1],b=+(m[2]||m[1]);if(a<1||b<a||b>n)throw Error('That PDF has '+n+' pages, so the range "'+part.trim()+'" does not fit.');for(let k=a;k<=b;k++)out.push(k-1)}return out}
 async function cutPdf(f,range){if(!window.PDFLib)throw Error('Could not load the PDF tool. Check your connection and refresh, or leave the page range blank.');const src=await PDFLib.PDFDocument.load(await f.arrayBuffer(),{ignoreEncryption:true});const out=await PDFLib.PDFDocument.create();for(const p of await out.copyPages(src,parseRange(range,src.getPageCount())))out.addPage(p);return new Blob([await out.save()],{type:'application/pdf'})}
 async function uploadMany(i,range,m){const out=[];for(const f of $(i).files){let blob=f;if(range&&/\.pdf$/i.test(f.name)){$(m).textContent='Cutting out the pages…';blob=await cutPdf(f,range)}const p='files/'+Date.now()+'-'+out.length+'-'+f.name.replace(/[^\w.-]/g,'_');$(m).textContent='Uploading…';await put(p,await b64(blob));out.push(p)}return out}
-
-const noteFiles=x=>[...(Array.isArray(x.notes)?x.notes:[]),...(x.photos||[])];
 function used(){const s=new Set();for(const c of data.classes){for(const t of c.topics){for(const w of t.worksheets||[])s.add(w.url);for(const l of t.links||[]){s.add(l.url);s.add(l.sol)}for(const x of t.subs){noteFiles(x).forEach(p=>s.add(p));for(const w of x.sheets||[])s.add(w.url)}}for(const d of c.diary)noteFiles(d).forEach(p=>s.add(p))}return s}
 async function removeFiles(paths,m){const u=used(),list=[...new Set(paths)].filter(p=>p&&!u.has(p));let n=0;for(const p of list){$(m).textContent='Removing files… '+n+' of '+list.length;try{const f=await gh(p);await gh(p,{method:'DELETE',body:JSON.stringify({message:'Remove '+p,sha:f.sha})});n++}catch(e){}}return[n,list.length]}
 const newClass=n=>({id:n.toLowerCase().replace(/\W+/g,'-'),name:n,topics:[],diary:[]});
 function ensure(cn,tn){let c=clsOf(cn);if(!c){c=newClass(cn);data.classes.push(c)}let t=find(c.topics,tn);if(!t){t={name:tn,subs:[],worksheets:[]};c.topics.push(t)}return[c,t]}
-async function run(btn,m,fn){$(btn).disabled=true;try{await fn()}catch(e){$(m).textContent=e.message}finally{$(btn).disabled=false}}
-async function load(){if(!v('token')){$('setup').open=true;return}try{await latest();lists()}catch(e){$('msg').textContent=e.message}}
+async function run(btn,m,fn){const b=$(btn);if(b)b.disabled=true;try{await fn()}catch(e){$(m).textContent=e.message}finally{if(b)b.disabled=false}}
+
+/* ---- what's on the site ---- */
+const el=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e};
+const btn=(txt,fn)=>{const b=el('button',txt,'small');b.onclick=fn;return b};
+function fillClasses(){const cur=$('vcls').value||(data.classes.length===1?data.classes[0].name:'');$('vcls').replaceChildren(new Option('Choose a class',''),...data.classes.map(c=>new Option(c.name,c.name)));$('vcls').value=data.classes.some(c=>c.name===cur)?cur:''}
+function renderList(){
+ const box=$('lessons');box.replaceChildren();const c=clsOf($('vcls').value);
+ if(!c){box.append(el('p','Choose a class to see what is on the site.'));return}
+ if(!c.topics.length&&!c.diary.length)box.append(el('p','Nothing added to this class yet.'));
+ for(const t of c.topics){
+  box.append(el('h3',t.name));
+  const subs=[...t.subs].sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999'));
+  if(!subs.length&&!(t.worksheets||[]).length)box.append(el('p','No lessons or worksheets yet.'));
+  for(const s of subs){const n=noteFiles(s).length,row=el('div',null,'row');
+   row.append(el('span',s.name+(s.date?'  ('+s.date+')':'')+':  '+(s.video?'video':'no video')+', '+n+' notes file'+(n===1?'':'s')),
+    btn('Edit',()=>editLesson(c.name,t.name,s.name)),
+    btn('Delete',()=>run('vcls','lmsg',()=>deleteLesson(c.name,t.name,s.name,'lmsg'))));box.append(row)}
+  for(const w of t.worksheets||[]){const row=el('div',null,'row');
+   row.append(el('span','Worksheet: '+w.title+(w.sub?'  ('+w.sub+')':'')),
+    btn('Remove',()=>run('vcls','lmsg',()=>removeWorksheet(c.name,t.name,w.title))));box.append(row)}
+ }
+ const old=c.diary.filter(d=>!d.topic);
+ if(old.length){box.append(el('h3','Older dated entries'));
+  for(const d of old){const row=el('div',null,'row');row.append(el('span',(d.title||'Untitled')+'  ('+d.date+')'),btn('Delete',()=>run('vcls','lmsg',()=>deleteOldEntry(c.name,d.date,d.title))));box.append(row)}}
+}
+const renderAll=()=>{lists();fillClasses();renderList();showAttached()};
+$('vcls').onchange=renderList;
+
+function showAttached(){
+ const box=$('attached');box.replaceChildren();if(!editKey)return;
+ const c=clsOf(editKey.cls),t=c&&find(c.topics,editKey.topic),s=t&&find(t.subs,editKey.sub);if(!s)return;
+ const files=noteFiles(s);if(!files.length)return;
+ box.append(el('p','Notes already attached:'));
+ for(const p of files){const row=el('div',null,'row');row.append(el('span',fname(p)),btn('Remove',()=>run('save','msg',()=>removeNote(p))));box.append(row)}
+}
+function editLesson(cn,tn,sn){
+ const c=clsOf(cn),t=find(c.topics,tn),s=find(t.subs,sn);
+ editKey={cls:c.name,topic:t.name,sub:s.name};
+ $('cls').value=c.name;$('topic').value=t.name;$('sub').value=s.name;$('date').value=s.date||today();$('video').value=s.video||'';$('nfile').value='';$('prange').value='';
+ $('edittxt').textContent='Editing: '+t.name+' › '+s.name+'. Change anything and press Save lesson. Clearing the video box removes the video.';$('editbar').hidden=false;
+ lists();showAttached();$('msg').textContent='';$('editbar').scrollIntoView({behavior:'smooth'});
+}
+function endEdit(){editKey=null;$('editbar').hidden=true;$('sub').value=$('video').value=$('nfile').value=$('prange').value='';$('date').value=today();showAttached()}
+$('canceledit').onclick=endEdit;
+
+async function removeNote(path){
+ if(!editKey||!confirm('Remove this notes file from the lesson?'))return;
+ const sha=await latest();const c=clsOf(editKey.cls),t=c&&find(c.topics,editKey.topic),s=t&&find(t.subs,editKey.sub);
+ if(!s)throw Error('That lesson was not found.');
+ const drop=a=>(a||[]).filter(p=>p!==path);
+ if(Array.isArray(s.notes))s.notes=drop(s.notes);s.photos=drop(s.photos);
+ for(const d of c.diary)if(same(d.topic,t.name)&&same(d.sub,s.name)){if(Array.isArray(d.notes))d.notes=drop(d.notes);d.photos=drop(d.photos)}
+ await saveData(sha);await removeFiles([path],'msg');
+ $('msg').textContent='Notes file removed.';renderAll();
+}
+async function deleteLesson(cn,tn,sn,m){
+ if(!confirm('Delete "'+sn+'" from the topic page and from Resources by date?'))return;
+ const sha=await latest();const c=clsOf(cn),t=c&&find(c.topics,tn),s=t&&find(t.subs,sn);
+ if(!s)throw Error('That lesson was not found.');
+ const gone=noteFiles(s);
+ t.subs.splice(t.subs.indexOf(s),1);
+ c.diary=c.diary.filter(d=>{const hit=same(d.topic,t.name)&&same(d.sub,s.name);if(hit)gone.push(...noteFiles(d));return!hit});
+ await saveData(sha);const [n,tot]=await removeFiles(gone,m);
+ if(editKey&&same(editKey.sub,sn)&&same(editKey.topic,tn))endEdit();
+ $(m).textContent='Lesson deleted'+(tot?' and '+n+' of '+tot+' files removed.':'.');renderAll();
+}
+async function deleteOldEntry(cn,date,title){
+ if(!confirm('Delete this older dated entry?'))return;
+ const sha=await latest();const c=clsOf(cn),d=c&&c.diary.find(x=>!x.topic&&x.date===date&&(x.title||'')===(title||''));
+ if(!d)throw Error('That entry was not found.');
+ const gone=noteFiles(d);c.diary.splice(c.diary.indexOf(d),1);
+ await saveData(sha);await removeFiles(gone,'lmsg');$('lmsg').textContent='Entry deleted.';renderAll();
+}
+async function removeWorksheet(cn,tn,title){
+ if(!confirm('Remove the worksheet "'+title+'"?'))return;
+ const sha=await latest();const c=clsOf(cn),t=c&&find(c.topics,tn),w=t&&find(t.worksheets,title,'title');
+ if(!w)throw Error('That worksheet was not found.');
+ t.worksheets.splice(t.worksheets.indexOf(w),1);await saveData(sha);await removeFiles([w.url],'lmsg');
+ $('lmsg').textContent='Worksheet removed.';renderAll();
+}
+
+async function load(){if(!v('token')){$('setup').open=true;return}try{await latest();renderAll()}catch(e){$('msg').textContent=e.message}}
 
 $('save').onclick=()=>run('save','msg',async()=>{
  if(!v('cls')||!v('topic')||!v('sub')||!v('date'))throw Error('Fill in the class, topic, subtopic and date.');
  $('msg').textContent='Saving…';
  const sha=await latest();
+ const key=editKey&&same(editKey.cls,v('cls'))&&same(editKey.topic,v('topic'))?editKey:null;
  const [c,t]=ensure(v('cls'),v('topic'));
- let s=find(t.subs,v('sub'));
+ let s=find(t.subs,key?key.sub:v('sub'));
+ if(key&&!s)throw Error('The lesson being edited was not found. Press Cancel and try again.');
+ if(key&&!same(key.sub,v('sub'))&&find(t.subs,v('sub')))throw Error('A lesson called "'+v('sub')+'" already exists in this topic.');
  if(!s&&!v('video')&&!$('nfile').files.length)throw Error('Add a video link or a notes PDF.');
  const notes=await uploadMany('nfile',v('prange'),'msg');
  if(!s){s={name:v('sub'),notes:[]};t.subs.push(s)}
  if(typeof s.notes==='string'){s.text=s.notes;s.notes=[]}
- s.date=v('date');if(v('video'))s.video=v('video');s.notes=[...(s.notes||[]),...notes];
  let d=c.diary.find(x=>same(x.topic,t.name)&&same(x.sub,s.name));
  if(!d){d={};c.diary.push(d)}
+ s.name=v('sub');s.date=v('date');
+ if(key)s.video=v('video');else if(v('video'))s.video=v('video');
+ s.notes=[...(s.notes||[]),...notes];
  Object.assign(d,{date:s.date,title:s.name,topic:t.name,sub:s.name,video:s.video||'',notes:[...s.notes]});
  if(s.text)d.text=s.text;
  await saveData(sha);
- $('msg').textContent='Saved. It will appear on the website in a minute or two. Class link: index.html?class='+c.id;
- $('sub').value=$('video').value=$('nfile').value=$('prange').value='';lists();
-});
-
-$('del').onclick=()=>run('del','msg',async()=>{
- if(!v('cls')||!v('topic')||!v('sub'))throw Error('Fill in the class, topic and subtopic of the lesson to delete.');
- if(!confirm('Delete this lesson from the topic page and from Resources by date?'))return;
- const sha=await latest();const c=clsOf(v('cls')),t=c&&find(c.topics,v('topic')),s=t&&find(t.subs,v('sub'));
- if(!s)throw Error('That lesson was not found.');
- const gone=noteFiles(s);
- t.subs.splice(t.subs.indexOf(s),1);
- c.diary=c.diary.filter(d=>{const hit=same(d.topic,t.name)&&same(d.sub,s.name);if(hit)gone.push(...noteFiles(d));return!hit});
- await saveData(sha);
- const [n,tot]=await removeFiles(gone,'msg');
- $('msg').textContent='Lesson deleted'+(tot?' and '+n+' of '+tot+' files removed.':'.');$('sub').value='';lists();
+ $('msg').textContent=(key?'Changes saved.':'Saved.')+' It will appear on the website in a minute or two. Class link: index.html?class='+c.id;
+ $('nfile').value=$('prange').value='';
+ if(key){editKey={cls:c.name,topic:t.name,sub:s.name};$('edittxt').textContent='Editing: '+t.name+' › '+s.name+'. Change anything and press Save lesson. Clearing the video box removes the video.'}
+ else $('sub').value=$('video').value='';
+ renderAll();
 });
 
 $('clear').onclick=()=>run('clear','msg',async()=>{
@@ -107,7 +190,7 @@ $('clear').onclick=()=>run('clear','msg',async()=>{
  const gone=c.diary.flatMap(noteFiles);c.diary=[];
  await saveData(sha);
  const [k,tot]=await removeFiles(gone,'msg');
- $('msg').textContent='Cleared '+n+' dates and removed '+k+' of '+tot+' files only they used.'+(k<tot?' Some files could not be removed. Delete them from the files folder on GitHub.':'');lists();
+ $('msg').textContent='Cleared '+n+' dates and removed '+k+' of '+tot+' files only they used.'+(k<tot?' Some files could not be removed. Delete them from the files folder on GitHub.':'');renderAll();
 });
 
 $('wsave').onclick=()=>run('wsave','wmsg',async()=>{
@@ -120,16 +203,7 @@ $('wsave').onclick=()=>run('wsave','wmsg',async()=>{
  if(w){old=w.url;w.url=url;w.sub=v('wsub')}else t.worksheets.push({title:v('wt'),url,sub:v('wsub')});
  await saveData(sha);if(old)await removeFiles([old],'wmsg');
  $('wmsg').textContent='Worksheet added. It will appear on the topic page in a minute or two.';
- $('wt').value=$('wfile').value=$('wsub').value='';lists();
-});
-
-$('wdel').onclick=()=>run('wdel','wmsg',async()=>{
- if(!v('wcls')||!v('wtopic')||!v('wt'))throw Error('Fill in the class, topic and worksheet title to remove.');
- if(!confirm('Remove this worksheet?'))return;
- const sha=await latest();const c=clsOf(v('wcls')),t=c&&find(c.topics,v('wtopic')),w=t&&find(t.worksheets,v('wt'),'title');
- if(!w)throw Error('That worksheet was not found.');
- t.worksheets.splice(t.worksheets.indexOf(w),1);await saveData(sha);await removeFiles([w.url],'wmsg');
- $('wmsg').textContent='Worksheet removed.';$('wt').value='';lists();
+ $('wt').value=$('wfile').value=$('wsub').value='';renderAll();
 });
 load();
 </script></body></html>

@@ -75,3 +75,9 @@ button.small{width:auto;padding:6px 16px}
 .wbox a{color:#3b168f}
 .wbox small{opacity:.75}
 @media(max-width:720px){.split{grid-template-columns:1fr}}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px dashed var(--line)}
+.row span{flex:1 1 220px}
+.row button.small{margin:0}
+.notice{background:#ffe27a;color:#231a4d;border-radius:12px;padding:10px 14px;margin:12px 0}
+.notice button.small{margin:6px 0 0}
+select{font:inherit}
